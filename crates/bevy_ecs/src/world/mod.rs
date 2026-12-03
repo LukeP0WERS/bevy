@@ -6,8 +6,8 @@ mod entity_access;
 mod entity_fetch;
 mod filtered_resource;
 mod identifier;
+mod inner_world;
 mod spawn_batch;
-mod child_world;
 
 pub mod error;
 #[cfg(feature = "bevy_reflect")]
@@ -29,7 +29,7 @@ pub use entity_fetch::{EntityFetcher, WorldEntityFetch};
 pub use filtered_resource::*;
 pub use identifier::WorldId;
 pub use spawn_batch::*;
-pub use child_world::{WorldLabel, ChildWorld};
+pub use inner_world::{InnerWorld, AsInnerWorld};
 
 use crate::{
     archetype::{ArchetypeCreated, ArchetypeId, Archetypes, ARCHETYPE_CREATED},
