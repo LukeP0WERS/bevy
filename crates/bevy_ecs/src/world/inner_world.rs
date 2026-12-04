@@ -10,13 +10,14 @@ pub trait AsInnerWorld: Component<Mutability = Mutable> {
     fn inner_world_mut(&mut self) -> &mut InnerWorld;
 }
 
-/// Stores a world inside another world.
+/// A [`World`] stored inside another world.
 /// 
-/// The [`InnerWorld`] may be empty if the stored world has been moved to another thread to run
-/// in parallel. While empty [`get`](Self::get) and [`get_mut`](Self::get_mut) will return `None`.
+/// The [`InnerWorld`] may be empty if the stored world has been moved to another thread. While it's empty,
+/// [`get`](Self::get) and [`get_mut`](Self::get_mut) will return `None`.
 /// 
-/// # Singleton Worlds
-/// [`InnerWorld`] can be stored inside a [`Resource`] to guarantee only one world of that type exists.
+/// # Singleton worlds
+/// [`InnerWorld`] can be stored by a [`Resource`] to guarantee only one world of that type exists in
+/// the parent world.
 /// 
 /// You can access data from singleton worlds in systems using the [`Inside`] and [`InsideMut`] system parameters.
 /// 
@@ -25,8 +26,8 @@ pub trait AsInnerWorld: Component<Mutability = Mutable> {
 /// pub struct GameWorld (InnerWorld);
 /// ```
 /// 
-/// # Many Worlds
-/// [`InnerWorld`] can be stored inside a [`Component`] to store a separate world on every entity with the component.
+/// # Many worlds
+/// [`InnerWorld`] can be stored by a [`Component`] to store a separate world on every entity with the component.
 /// 
 /// When multiple worlds of a single type need to be accessed in a system, you can use the
 /// [`InsideEach`] and [`InsideEachMut`] system parameters to iterate over each world.
@@ -36,10 +37,11 @@ pub trait AsInnerWorld: Component<Mutability = Mutable> {
 /// pub struct SimulationWorld (InnerWorld);
 /// ```
 /// 
-/// # Parent Worlds
-/// The world that stores this world is usually referred to as the parent world, however it is possible
-/// for a parent world to be moved temporarily inside it's child for read-only access while the
-/// child's systems are running (eg. during extraction), see [`ParentWorld`].
+/// # Parent worlds
+/// 
+/// The world that stores this world is referred to here as the parent world. However it is possible
+/// for the parent world to be moved temporarily inside its child as the [`ParentWorld`] resource. This provides
+/// read-only access to the parent while the child's systems are running (e.g. during extraction).
 /// 
 /// [`Resource`]: crate::resource::Resource
 pub struct InnerWorld {
