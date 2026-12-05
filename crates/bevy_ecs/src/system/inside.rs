@@ -2,7 +2,7 @@ use core::{marker::PhantomData, ops::{Deref, DerefMut}};
 use alloc::{boxed::Box, vec::Vec};
 use bevy_platform::sync::{Arc, Mutex, Weak};
 
-use crate::{change_detection::{DetectChangesMut, Tick}, lifecycle::Insert, observer::On, resource::Resource, system::{ReadOnlySystemParam, Res, ResMut, SystemAccess, SystemMeta, SystemParam, SystemParamItem, SystemParamValidationError, SystemState}, world::{AsInnerWorld, FromWorld, World, unsafe_world_cell::UnsafeWorldCell}};
+use crate::{change_detection::{DetectChangesMut, Tick}, lifecycle::Insert, observer::On, resource::Resource, system::{ReadOnlySystemParam, Res, ResMut, SystemAccess, SystemMeta, SystemParam, SystemParamItem, SystemParamValidationError, SystemState}, world::{AsInnerWorld, FromWorld, World, WorldId, unsafe_world_cell::UnsafeWorldCell}};
 
 /// A [`SystemParam`] that gives shared access to a [singleton world].
 ///
@@ -34,7 +34,7 @@ where
     P: SystemParam + 'static,
 {
     state: Option<SystemState<P>>,
-    pending: Arc<PendingSystemState<P>>,
+    pending: Arc<Mutex<PendingSystemState<P>>>,
     contained: <Res<'static, R> as SystemParam>::State,
 }
 
@@ -56,20 +56,21 @@ where
     type Item<'w, 's> = Inside<'w, 's, R, P>;
 
     fn init_state(world: &mut World) -> Self::State {
-        // initialize the state when the inner world already exists
-        let state = world.get_resource_mut::<R>()
-            .and_then(|mut container| {
-                let mut inner = container.bypass_change_detection().inner_world_mut().get_mut()?;
-                Some(SystemState::new(&mut inner))
-            });
+        let mut pending = PendingSystemState::default();
 
-        // add a pending state that will be initialized when the inner world is inserted
-        let pending = Arc::new(PendingSystemState::<P>::default());
+        // initialize the pending state when the inner world already exists
+        if let Some(mut container) = world.get_resource_mut::<R>()
+            && let Some(mut inner) = container.bypass_change_detection().inner_world_mut().get_mut()
+        {
+            pending.initialize(&mut inner);
+        }
+
+        let pending = Arc::new(Mutex::new(pending));
         world.init_resource::<StateInitializers<R>>();
         world.resource_mut::<StateInitializers<R>>().add(&pending);
 
         InsideState {
-            state,
+            state: None,
             pending,
             contained: Res::<R>::init_state(world),
         }
@@ -109,9 +110,9 @@ where
             ));
         };
 
-        // take the state initialized by an observer when the inner world was inserted
+        // take the state initialized fot the inner world
         if !state.state.as_ref().is_some_and(|state| state.matches_world(inner.id())) {
-            state.state = state.pending.take();
+            state.state = state.pending.lock().unwrap().take();
         }
 
         let Some(inner_state) = state.state.as_mut().filter(|state| state.matches_world(inner.id())) else {
@@ -173,27 +174,40 @@ where
     }
 }
 
-/// A temporary storage for system state initialized by an observer when the inner world is inserted. 
+/// A temporary storage for system state initialized by `init_state`, or by an observer when the
+/// inner world is inserted.
 /// 
-/// The system state stored here is taken when `get_param` is called, allowing systems to run immediately
-/// after the inner world has been inserted.
-struct PendingSystemState<P: SystemParam + 'static>(Mutex<Option<SystemState<P>>>);
+/// The system `state` is taken when `get_param` is called, allowing systems to run immediately
+/// after the inner world is inserted.
+/// 
+/// `current_world_id` stores the ID for the world the system parameter's state was initialized with.
+/// This is checked by the observer to avoid recreating the system state for a world that is removed
+/// and reinserted.
+struct PendingSystemState<P: SystemParam + 'static> {
+    state: Option<SystemState<P>>,
+    current_world_id: Option<WorldId>,
+}
 
 impl<P: SystemParam + 'static> Default for PendingSystemState<P> {
     fn default() -> Self {
-        Self(Mutex::new(None))
+        Self {
+            state: None,
+            current_world_id: None,
+        }
     }
 }
 
 impl<P: SystemParam + 'static> PendingSystemState<P> {
-    fn set(&self, state: SystemState<P>) {
-        let mut pending = self.0.lock().unwrap();
-        *pending = Some(state);
+    fn initialize(&mut self, world: &mut World) {
+        // skip when the current system state was already initialized for this world
+        if self.current_world_id != Some(world.id()) {
+            self.state = Some(SystemState::new(world));
+            self.current_world_id = Some(world.id());
+        }
     }
 
-    fn take(&self) -> Option<SystemState<P>> {
-        let mut pending = self.0.lock().unwrap();
-        pending.take()
+    fn take(&mut self) -> Option<SystemState<P>> {
+        self.state.take()
     }
 }
 
@@ -206,17 +220,17 @@ trait InitializeState: Send + Sync {
     fn initialize(&self, world: &mut World) -> bool;
 }
 
-impl<P: SystemParam + 'static> InitializeState for  Weak<PendingSystemState<P>> {
+impl<P: SystemParam + 'static> InitializeState for Weak<Mutex<PendingSystemState<P>>> {
     fn initialize(&self, world: &mut World) -> bool {
         let Some(pending) = self.upgrade() else {
             return false;
         };
-        pending.set(SystemState::new(world));
+        pending.lock().unwrap().initialize(world);
         true
     }
 }
 
-/// Stores an [`InitializeState`] for every [`Inside`] and [`InsideEach`] system parameter accessing `R`.
+/// Stores an [`InitializeState`] for every [`Inside`] system parameter accessing `R`.
 /// 
 /// Initializing the resource will add an observer that runs every initializer when `R` is inserted.
 #[derive(Resource)]
@@ -240,12 +254,12 @@ impl<R: AsInnerWorld> StateInitializers<R> {
     ///
     /// Stores a [`Weak`] reference so the initializer stops running when the last [`Arc`]
     /// storing `pending` is dropped.
-    fn add<P: SystemParam + 'static>(&mut self, pending: &Arc<PendingSystemState<P>>) {
+    fn add<P: SystemParam + 'static>(&mut self, pending: &Arc<Mutex<PendingSystemState<P>>>) {
         self.initializers.push(Box::new(Arc::downgrade(pending)));
     }
 }
 
-/// Initializes the [`SystemState`] for every [`Inside`] and [`InsideEach`] system parameter
+/// An observer that initializes the [`SystemState`] for every [`Inside`] system parameter
 /// accessing the inner world stored by `R` when `R` is inserted.
 fn initialize_states<R: AsInnerWorld + Resource>(
     _insert: On<Insert<R>>,
@@ -257,6 +271,8 @@ fn initialize_states<R: AsInnerWorld + Resource>(
         return;
     };
 
-    // drop the initializers of removed systems
-    initializers.initializers.retain(|initializer| initializer.initialize(&mut world));
+    // drop the initializers for removed system parameters
+    initializers.initializers.retain(|initializer| {
+        initializer.initialize(&mut world)
+    });
 }
