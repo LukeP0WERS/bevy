@@ -2,16 +2,16 @@ use core::{marker::PhantomData, ops::{Deref, DerefMut}};
 use alloc::{boxed::Box, vec::Vec};
 use bevy_platform::sync::{Arc, Mutex, Weak};
 
-use crate::{change_detection::{DetectChangesMut, Tick}, lifecycle::Insert, observer::On, resource::Resource, system::{ReadOnlySystemParam, Res, ResMut, SystemAccess, SystemMeta, SystemParam, SystemParamItem, SystemParamValidationError, SystemState}, world::{AsInnerWorld, FromWorld, World, WorldId, unsafe_world_cell::UnsafeWorldCell}};
+use crate::{change_detection::{DetectChangesMut, Tick}, lifecycle::Insert, observer::On, resource::Resource, system::{ReadOnlySystemParam, Res, ResMut, SystemAccess, SystemMeta, SystemParam, SystemParamItem, SystemParamValidationError, SystemState}, world::{FromWorld, InnerWorld, World, WorldId, unsafe_world_cell::UnsafeWorldCell}};
 
 /// A [`SystemParam`] that gives shared access to a [singleton world].
 ///
-/// Applies the system parameter `P` to the [`InnerWorld`] stored by the resource `R`.
+/// Applies the system parameter `P` to the world stored by the [`InnerWorld`] resource `R`.
 /// If you need mutable access, use `InsideMut` instead.
 ///
-/// This [`SystemParam`] fails validation if `R` doesn't exist, if `R` doesn't contain its world,
-/// or if `P` fails validation in the inner world. This will cause a panic. To skip this system
-/// without panicking when the world is missing, use [`If<Inside<R, P>>`](crate::system::If).
+/// This [`SystemParam`] fails validation if `R` doesn't exist or if `P` fails validation in the
+/// inner world. This will cause a panic. To skip this system without panicking when the world is missing,
+/// use [`If<Inside<R, P>>`](crate::system::If).
 ///
 /// Use [`Option<Inside<R, P>>`] instead if the world might not always exist
 /// and you want to handle that case yourself.
@@ -20,7 +20,7 @@ use crate::{change_detection::{DetectChangesMut, Tick}, lifecycle::Insert, obser
 /// [`InnerWorld`]: crate::world::InnerWorld
 pub struct Inside<'w, 's, R, P>
 where
-    R: Resource + AsInnerWorld,
+    R: Resource + InnerWorld,
     P: ReadOnlySystemParam + 'static,
 {
     item: SystemParamItem<'w, 's, P>,
@@ -30,7 +30,7 @@ where
 #[doc(hidden)]
 pub struct InsideState<R, P>
 where
-    R: Resource + AsInnerWorld,
+    R: Resource + InnerWorld,
     P: SystemParam + 'static,
 {
     state: Option<SystemState<P>>,
@@ -41,7 +41,7 @@ where
 // SAFETY: The only `World` access (`Res<R>`) is read-only.
 unsafe impl<R, P> ReadOnlySystemParam for Inside<'_, '_, R, P>
 where
-    R: Resource + AsInnerWorld,
+    R: Resource + InnerWorld,
     P: ReadOnlySystemParam,
 {}
 
@@ -49,7 +49,7 @@ where
 // only reached through `&R`, so every inner world access is covered by that read access.
 unsafe impl<R, P> SystemParam for Inside<'_, '_, R, P>
 where
-    R: Resource + AsInnerWorld,
+    R: Resource + InnerWorld,
     P: ReadOnlySystemParam,
 {
     type State = InsideState<R, P>;
@@ -59,10 +59,9 @@ where
         let mut pending = PendingSystemState::default();
 
         // initialize the pending state when the inner world already exists
-        if let Some(mut container) = world.get_resource_mut::<R>()
-            && let Some(mut inner) = container.bypass_change_detection().inner_world_mut().get_mut()
-        {
-            pending.initialize(&mut inner);
+        if let Some(mut container) = world.get_resource_mut::<R>() {
+            let inner_world = container.bypass_change_detection().world_mut();
+            pending.initialize(inner_world);
         }
 
         let pending = Arc::new(Mutex::new(pending));
@@ -95,7 +94,7 @@ where
         // SAFETY:
         // - The caller ensures that `world` is the same one that `init_state` was called with.
         // - The caller ensures that no other `SystemParam`s will conflict with the accesses we have registered.
-        let inner_world = unsafe {
+        let inner = unsafe {
             Res::<R>::get_param(
                 &mut state.contained,
                 system_meta,
@@ -103,31 +102,28 @@ where
                 change_tick,
             )?
         };
+        let inner_world = inner.into_inner().world();
+        let world_id = inner_world.id();
 
-        let Some(inner) = inner_world.into_inner().inner_world().get() else {
-            return Err(SystemParamValidationError::invalid::<Self>(
-                "The `InnerWorld` doesn't contain its world",
-            ));
-        };
-
-        // take the state initialized fot the inner world
-        if !state.state.as_ref().is_some_and(|state| state.matches_world(inner.id())) {
+        // take the state initialized for the inner world
+        if !state.state.as_ref().is_some_and(|state| state.matches_world(world_id)) {
             state.state = state.pending.lock().unwrap().take();
         }
 
-        let Some(inner_state) = state.state.as_mut().filter(|state| state.matches_world(inner.id())) else {
+        let Some(inner_state) = state.state.as_mut().filter(|state| state.matches_world(world_id)) else {
             return Err(SystemParamValidationError::invalid::<Self>(
                 "The system state has not been initialized for the inner world",
             ));
         };
-        let item = inner_state.get(inner)?;
+
+        let item = inner_state.get(inner_world)?;
         Ok(Inside { item, _world: PhantomData })
     }
 }
 
 impl<'w, 's, R, P> Inside<'w, 's, R, P>
 where
-    R: Resource + AsInnerWorld,
+    R: Resource + InnerWorld,
     P: ReadOnlySystemParam,
 {
     /// Returns the inner item with ownership.
@@ -138,7 +134,7 @@ where
 
 impl<'w, 's, R, P> Deref for Inside<'w, 's, R, P>
 where
-    R: Resource + AsInnerWorld,
+    R: Resource + InnerWorld,
     P: ReadOnlySystemParam,
 {
     type Target = SystemParamItem<'w, 's, P>;
@@ -151,7 +147,7 @@ where
 
 impl<'w, 's, R, P> DerefMut for Inside<'w, 's, R, P>
 where
-    R: Resource + AsInnerWorld,
+    R: Resource + InnerWorld,
     P: ReadOnlySystemParam,
 {
     #[inline]
@@ -162,7 +158,7 @@ where
 
 impl<'a, 'w, 's, R, P> IntoIterator for &'a Inside<'w, 's, R, P>
 where
-    R: Resource + AsInnerWorld,
+    R: Resource + InnerWorld,
     P: ReadOnlySystemParam,
     &'a SystemParamItem<'w, 's, P>: IntoIterator,
 {
@@ -234,12 +230,12 @@ impl<P: SystemParam + 'static> InitializeState for Weak<Mutex<PendingSystemState
 /// 
 /// Initializing the resource will add an observer that runs every initializer when `R` is inserted.
 #[derive(Resource)]
-struct StateInitializers<R: AsInnerWorld> {
+struct StateInitializers<R: InnerWorld> {
     initializers: Vec<Box<dyn InitializeState>>,
     _world: PhantomData<R>,
 }
 
-impl<R: AsInnerWorld + Resource> FromWorld for StateInitializers<R> {
+impl<R: InnerWorld + Resource> FromWorld for StateInitializers<R> {
     fn from_world(world: &mut World) -> Self {
         world.add_observer(initialize_states::<R>);
         Self {
@@ -249,7 +245,7 @@ impl<R: AsInnerWorld + Resource> FromWorld for StateInitializers<R> {
     }
 }
 
-impl<R: AsInnerWorld> StateInitializers<R> {
+impl<R: InnerWorld> StateInitializers<R> {
     /// Adds initializer for `pending` to the list of initializers that run when `R` is inserted.
     ///
     /// Stores a [`Weak`] reference so the initializer stops running when the last [`Arc`]
@@ -261,18 +257,13 @@ impl<R: AsInnerWorld> StateInitializers<R> {
 
 /// An observer that initializes the [`SystemState`] for every [`Inside`] system parameter
 /// accessing the inner world stored by `R` when `R` is inserted.
-fn initialize_states<R: AsInnerWorld + Resource>(
+fn initialize_states<R: InnerWorld + Resource>(
     _insert: On<Insert<R>>,
-    mut inner_world: ResMut<R>,
+    mut world: ResMut<R>,
     mut initializers: ResMut<StateInitializers<R>>,
 ) {
-    // skip an `R` inserted without a world
-    let Some(mut world) = inner_world.inner_world_mut().get_mut() else {
-        return;
-    };
-
     // drop the initializers for removed system parameters
     initializers.initializers.retain(|initializer| {
-        initializer.initialize(&mut world)
+        initializer.initialize(world.world_mut())
     });
 }

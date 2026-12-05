@@ -29,7 +29,7 @@ pub use entity_fetch::{EntityFetcher, WorldEntityFetch};
 pub use filtered_resource::*;
 pub use identifier::WorldId;
 pub use spawn_batch::*;
-pub use inner_world::{InnerWorld, AsInnerWorld};
+pub use inner_world::InnerWorld;
 
 use crate::{
     archetype::{ArchetypeCreated, ArchetypeId, Archetypes, ARCHETYPE_CREATED},
