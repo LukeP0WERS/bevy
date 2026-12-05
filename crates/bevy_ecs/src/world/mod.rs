@@ -28,8 +28,8 @@ pub use entity_access::{
 pub use entity_fetch::{EntityFetcher, WorldEntityFetch};
 pub use filtered_resource::*;
 pub use identifier::WorldId;
-pub use spawn_batch::*;
 pub use inner_world::InnerWorld;
+pub use spawn_batch::*;
 
 use crate::{
     archetype::{ArchetypeCreated, ArchetypeId, Archetypes, ARCHETYPE_CREATED},
