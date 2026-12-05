@@ -4,12 +4,10 @@ use crate::sync_world::{despawn_temporary_entities, entity_sync_system, SyncWorl
 use bevy_app::{App, AppLabel, Plugin, SubApp};
 use bevy_derive::{Deref, DerefMut};
 use bevy_ecs::{
-    resource::Resource,
-    schedule::{
+    resource::Resource, schedule::{
         InternedScheduleLabel, InternedSystemSet, IntoScheduleConfigs, Schedule,
         ScheduleBuildSettings, ScheduleLabel, Schedules,
-    },
-    world::{Mut, World},
+    }, world::{InnerWorld, Mut, World},
 };
 use bevy_utils::default;
 
@@ -125,6 +123,15 @@ fn apply_extract_commands(sub_world: &mut World) {
 /// See [`Extract`](crate::Extract) for more details.
 #[derive(Resource, Default, Deref, DerefMut)]
 pub struct MainWorld(World);
+
+impl InnerWorld for MainWorld {
+    fn world(&self) -> &World {
+        &self.0
+    }
+    fn world_mut(&mut self) -> &mut World {
+        &mut self.0
+    }
+}
 
 /// A "scratch" world used to avoid allocating new worlds every frame when
 /// swapping out the [`MainWorld`] for [`ExtractSchedule`].
