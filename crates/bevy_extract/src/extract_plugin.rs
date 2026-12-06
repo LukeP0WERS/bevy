@@ -9,7 +9,7 @@ use bevy_ecs::{
         InternedScheduleLabel, InternedSystemSet, IntoScheduleConfigs, Schedule,
         ScheduleBuildSettings, ScheduleLabel, Schedules,
     },
-    world::{InnerWorld, Mut, World},
+    world::{NestedWorld, Mut, World},
 };
 use bevy_utils::default;
 
@@ -126,7 +126,7 @@ fn apply_extract_commands(sub_world: &mut World) {
 #[derive(Resource, Default, Deref, DerefMut)]
 pub struct MainWorld(World);
 
-impl InnerWorld for MainWorld {
+impl NestedWorld for MainWorld {
     fn world(&self) -> &World {
         &self.0
     }

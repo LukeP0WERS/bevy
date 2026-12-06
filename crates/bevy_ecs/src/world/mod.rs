@@ -6,7 +6,7 @@ mod entity_access;
 mod entity_fetch;
 mod filtered_resource;
 mod identifier;
-mod inner_world;
+mod nested_world;
 mod spawn_batch;
 
 pub mod error;
@@ -28,7 +28,7 @@ pub use entity_access::{
 pub use entity_fetch::{EntityFetcher, WorldEntityFetch};
 pub use filtered_resource::*;
 pub use identifier::WorldId;
-pub use inner_world::InnerWorld;
+pub use nested_world::NestedWorld;
 pub use spawn_batch::*;
 
 use crate::{
