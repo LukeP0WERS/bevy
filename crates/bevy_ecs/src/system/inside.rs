@@ -29,9 +29,9 @@ use crate::{
 ///
 /// This [`SystemParam`] fails validation if `R` doesn't exist or if `P` fails validation in the
 /// nested world. This will cause a panic. To skip this system without panicking when the world is missing,
-/// use [`If<Inside<R, P>>`](crate::system::If).
+/// use [`If<Inside<W, P>>`](crate::system::If).
 ///
-/// Use [`Option<Inside<R, P>>`] instead if the world might not always exist
+/// Use [`Option<Inside<W, P>>`] instead if the world might not always exist
 /// and you want to handle that case yourself.
 /// 
 /// Deferred mutations queued by `P`, such as [`Commands`](crate::system::Commands), are not applied.
@@ -39,61 +39,61 @@ use crate::{
 ///
 /// [singleton world]: crate::world::NestedWorld#singleton-worlds
 /// [`NestedWorld`]: crate::world::NestedWorld
-pub struct Inside<'w, 's, R, P>
+pub struct Inside<'w, 's, W, P>
 where
-    R: Resource + NestedWorld,
+    W: Resource + NestedWorld,
     P: ReadOnlySystemParam + 'static,
 {
     item: SystemParamItem<'w, 's, P>,
-    _world: PhantomData<R>,
+    _world: PhantomData<W>,
 }
 
 #[doc(hidden)]
-pub struct InsideState<R, P>
+pub struct InsideState<W, P>
 where
-    R: Resource + NestedWorld,
+    W: Resource + NestedWorld,
     P: SystemParam + 'static,
 {
     state: Option<SystemState<P>>,
     pending: Arc<Mutex<PendingSystemState<P>>>,
-    nested_world: <Res<'static, R> as SystemParam>::State,
+    nested_world: <Res<'static, W> as SystemParam>::State,
 }
 
-// SAFETY: The only `World` access (`Res<R>`) is read-only.
-unsafe impl<R, P> ReadOnlySystemParam for Inside<'_, '_, R, P>
+// SAFETY: The only `World` access (`Res<W>`) is read-only.
+unsafe impl<W, P> ReadOnlySystemParam for Inside<'_, '_, W, P>
 where
-    R: Resource + NestedWorld,
+    W: Resource + NestedWorld,
     P: ReadOnlySystemParam,
 {
 }
 
-// SAFETY: The only `World` access is registered by `Res<R>::init_access`, and the nested world is
+// SAFETY: The only `World` access is registered by `Res<W>::init_access`, and the nested world is
 // only reached through `&R`, so every nested world access is covered by that read access.
-unsafe impl<R, P> SystemParam for Inside<'_, '_, R, P>
+unsafe impl<W, P> SystemParam for Inside<'_, '_, W, P>
 where
-    R: Resource + NestedWorld,
+    W: Resource + NestedWorld,
     P: ReadOnlySystemParam,
 {
-    type State = InsideState<R, P>;
-    type Item<'w, 's> = Inside<'w, 's, R, P>;
+    type State = InsideState<W, P>;
+    type Item<'w, 's> = Inside<'w, 's, W, P>;
 
     fn init_state(world: &mut World) -> Self::State {
         let mut pending = PendingSystemState::default();
 
         // initialize the pending state when the nested world already exists
-        if let Some(mut container) = world.get_resource_mut::<R>() {
+        if let Some(mut container) = world.get_resource_mut::<W>() {
             let nested_world = container.bypass_change_detection().world_mut();
             pending.initialize(nested_world);
         }
 
         let pending = Arc::new(Mutex::new(pending));
-        world.init_resource::<StateInitializers<R>>();
-        world.resource_mut::<StateInitializers<R>>().add(&pending);
+        world.init_resource::<StateInitializers<W>>();
+        world.resource_mut::<StateInitializers<W>>().add(&pending);
 
         InsideState {
             state: None,
             pending,
-            nested_world: Res::<R>::init_state(world),
+            nested_world: Res::<W>::init_state(world),
         }
     }
 
@@ -103,7 +103,7 @@ where
         system_access: &mut SystemAccess,
         world: &mut World,
     ) {
-        Res::<R>::init_access(&state.nested_world, system_meta, system_access, world);
+        Res::<W>::init_access(&state.nested_world, system_meta, system_access, world);
     }
 
     #[inline]
@@ -117,7 +117,7 @@ where
         // - The caller ensures that `world` is the same one that `init_state` was called with.
         // - The caller ensures that no other `SystemParam`s will conflict with the accesses we have registered.
         let nested_world = unsafe {
-            Res::<R>::get_param(&mut state.nested_world, system_meta, world, change_tick)?
+            Res::<W>::get_param(&mut state.nested_world, system_meta, world, change_tick)?
         };
         let nested_world = nested_world.into_inner().world();
         let world_id = nested_world.id();
@@ -149,9 +149,9 @@ where
     }
 }
 
-impl<'w, 's, R, P> Inside<'w, 's, R, P>
+impl<'w, 's, W, P> Inside<'w, 's, W, P>
 where
-    R: Resource + NestedWorld,
+    W: Resource + NestedWorld,
     P: ReadOnlySystemParam,
 {
     /// Returns the inner item with ownership.
@@ -160,9 +160,9 @@ where
     }
 }
 
-impl<'w, 's, R, P> Deref for Inside<'w, 's, R, P>
+impl<'w, 's, W, P> Deref for Inside<'w, 's, W, P>
 where
-    R: Resource + NestedWorld,
+    W: Resource + NestedWorld,
     P: ReadOnlySystemParam,
 {
     type Target = SystemParamItem<'w, 's, P>;
@@ -173,9 +173,9 @@ where
     }
 }
 
-impl<'w, 's, R, P> DerefMut for Inside<'w, 's, R, P>
+impl<'w, 's, W, P> DerefMut for Inside<'w, 's, W, P>
 where
-    R: Resource + NestedWorld,
+    W: Resource + NestedWorld,
     P: ReadOnlySystemParam,
 {
     #[inline]
@@ -184,9 +184,9 @@ where
     }
 }
 
-impl<'a, 'w, 's, R, P> IntoIterator for &'a Inside<'w, 's, R, P>
+impl<'a, 'w, 's, W, P> IntoIterator for &'a Inside<'w, 's, W, P>
 where
-    R: Resource + NestedWorld,
+    W: Resource + NestedWorld,
     P: ReadOnlySystemParam,
     &'a SystemParamItem<'w, 's, P>: IntoIterator,
 {
@@ -205,9 +205,9 @@ where
 ///
 /// This [`SystemParam`] fails validation if `R` doesn't exist or if `P` fails validation in the
 /// nested world. This will cause a panic. To skip this system without panicking when the world is missing,
-/// use [`If<InsideMut<R, P>>`](crate::system::If).
+/// use [`If<InsideMut<W, P>>`](crate::system::If).
 ///
-/// Use [`Option<InsideMut<R, P>>`] instead if the world might not always exist
+/// Use [`Option<InsideMut<W, P>>`] instead if the world might not always exist
 /// and you want to handle that case yourself.
 ///
 /// Deferred mutations queued by `P`, such as [`Commands`](crate::system::Commands), are applied to
@@ -221,45 +221,45 @@ where
 /// [singleton world]: crate::world::NestedWorld#singleton-worlds
 /// [`NestedWorld`]: crate::world::NestedWorld
 /// [fallback error handler]: crate::error::FallbackErrorHandler
-pub struct InsideMut<'w, 's, R, P>
+pub struct InsideMut<'w, 's, W, P>
 where
-    R: Resource + NestedWorld,
+    W: Resource + NestedWorld,
     P: SystemParam + 'static,
 {
     item: SystemParamItem<'w, 's, P>,
-    _world: PhantomData<R>,
+    _world: PhantomData<W>,
 }
 
 #[doc(hidden)]
-pub struct InsideMutState<R, P>
+pub struct InsideMutState<W, P>
 where
-    R: Resource + NestedWorld,
+    W: Resource + NestedWorld,
     P: SystemParam + 'static,
 {
     state: Option<SystemState<P>>,
     apply_deferred: bool,
-    nested_world: <ResMut<'static, R> as SystemParam>::State,
+    nested_world: <ResMut<'static, W> as SystemParam>::State,
 }
 
-// SAFETY: The only `World` access is registered by `Res<R>::init_access`, and the nested world is
+// SAFETY: The only `World` access is registered by `Res<W>::init_access`, and the nested world is
 // only reached through `&R`, so every nested world access is covered by that read access.
-unsafe impl<R, P> SystemParam for InsideMut<'_, '_, R, P>
+unsafe impl<W, P> SystemParam for InsideMut<'_, '_, W, P>
 where
-    R: Resource + NestedWorld,
+    W: Resource + NestedWorld,
     P: SystemParam,
 {
-    type State = InsideMutState<R, P>;
-    type Item<'w, 's> = InsideMut<'w, 's, R, P>;
+    type State = InsideMutState<W, P>;
+    type Item<'w, 's> = InsideMut<'w, 's, W, P>;
 
     fn init_state(world: &mut World) -> Self::State {
         // initialize the state when the nested world already exists
         let state = world
-            .get_resource_mut::<R>()
+            .get_resource_mut::<W>()
             .map(|mut container| SystemState::new(container.bypass_change_detection().world_mut()));
         InsideMutState {
             state,
             apply_deferred: false,
-            nested_world: Res::<R>::init_state(world),
+            nested_world: Res::<W>::init_state(world),
         }
     }
 
@@ -269,7 +269,7 @@ where
         system_access: &mut SystemAccess,
         world: &mut World,
     ) {
-        Res::<R>::init_access(&state.nested_world, system_meta, system_access, world);
+        Res::<W>::init_access(&state.nested_world, system_meta, system_access, world);
 
         // assume deferred mutations if the system state is unknown
         if state
@@ -292,7 +292,7 @@ where
         // - The caller ensures that `world` is the same one that `init_state` was called with.
         // - The caller ensures that no other `SystemParam`s will conflict with the accesses we have registered.
         let nested_world = unsafe {
-            ResMut::<R>::get_param(&mut state.nested_world, system_meta, world, change_tick)?
+            ResMut::<W>::get_param(&mut state.nested_world, system_meta, world, change_tick)?
         };
         let nested_world = nested_world.into_inner().world_mut();
         let world_id = nested_world.id();
@@ -334,7 +334,7 @@ where
 
         // apply the deferred mutations if `R` still stores the world they were queued for
         let error_handler = world.fallback_error_handler();
-        if let Some(mut container) = world.get_resource_mut::<R>()
+        if let Some(mut container) = world.get_resource_mut::<W>()
             && let Some(system_state) = state.state.as_mut()
             && system_state.matches_world(container.world().id())
         {
@@ -347,7 +347,7 @@ where
 
         let error = BevyError::from(format!(
             "`{}` was removed or replaced before the deferred mutations queued by `InsideMut` could be applied.",
-            DebugName::type_name::<R>(),
+            DebugName::type_name::<W>(),
         ));
         error_handler(
             error,
@@ -359,9 +359,9 @@ where
     }
 }
 
-impl<'w, 's, R, P> InsideMut<'w, 's, R, P>
+impl<'w, 's, W, P> InsideMut<'w, 's, W, P>
 where
-    R: Resource + NestedWorld,
+    W: Resource + NestedWorld,
     P: SystemParam,
 {
     /// Returns the inner item with ownership.
@@ -370,9 +370,9 @@ where
     }
 }
 
-impl<'w, 's, R, P> Deref for InsideMut<'w, 's, R, P>
+impl<'w, 's, W, P> Deref for InsideMut<'w, 's, W, P>
 where
-    R: Resource + NestedWorld,
+    W: Resource + NestedWorld,
     P: SystemParam,
 {
     type Target = SystemParamItem<'w, 's, P>;
@@ -383,9 +383,9 @@ where
     }
 }
 
-impl<'w, 's, R, P> DerefMut for InsideMut<'w, 's, R, P>
+impl<'w, 's, W, P> DerefMut for InsideMut<'w, 's, W, P>
 where
-    R: Resource + NestedWorld,
+    W: Resource + NestedWorld,
     P: SystemParam,
 {
     #[inline]
@@ -394,9 +394,9 @@ where
     }
 }
 
-impl<'a, 'w, 's, R, P> IntoIterator for &'a InsideMut<'w, 's, R, P>
+impl<'a, 'w, 's, W, P> IntoIterator for &'a InsideMut<'w, 's, W, P>
 where
-    R: Resource + NestedWorld,
+    W: Resource + NestedWorld,
     P: SystemParam,
     &'a SystemParamItem<'w, 's, P>: IntoIterator,
 {
@@ -468,14 +468,14 @@ impl<P: SystemParam + 'static> InitializeState for Weak<Mutex<PendingSystemState
 ///
 /// Initializing the resource will add an observer that runs every initializer when `R` is inserted.
 #[derive(Resource)]
-struct StateInitializers<R: NestedWorld> {
+struct StateInitializers<W: NestedWorld> {
     initializers: Vec<Box<dyn InitializeState>>,
-    _world: PhantomData<R>,
+    _world: PhantomData<W>,
 }
 
-impl<R: NestedWorld + Resource> FromWorld for StateInitializers<R> {
+impl<W: NestedWorld + Resource> FromWorld for StateInitializers<W> {
     fn from_world(world: &mut World) -> Self {
-        world.add_observer(initialize_states::<R>);
+        world.add_observer(initialize_states::<W>);
         Self {
             initializers: Vec::new(),
             _world: PhantomData,
@@ -483,7 +483,7 @@ impl<R: NestedWorld + Resource> FromWorld for StateInitializers<R> {
     }
 }
 
-impl<R: NestedWorld> StateInitializers<R> {
+impl<W: NestedWorld> StateInitializers<W> {
     /// Adds initializer for `pending` to the list of initializers that run when `R` is inserted.
     ///
     /// Stores a [`Weak`] reference so the initializer stops running when the last [`Arc`]
@@ -495,10 +495,10 @@ impl<R: NestedWorld> StateInitializers<R> {
 
 /// An observer that initializes the [`SystemState`] for every [`Inside`] system parameter
 /// accessing the nested world stored by `R` when `R` is inserted.
-fn initialize_states<R: NestedWorld + Resource>(
-    _insert: On<Insert<R>>,
-    mut world: ResMut<R>,
-    mut initializers: ResMut<StateInitializers<R>>,
+fn initialize_states<W: NestedWorld + Resource>(
+    _insert: On<Insert<W>>,
+    mut world: ResMut<W>,
+    mut initializers: ResMut<StateInitializers<W>>,
 ) {
     // drop the initializers for removed system parameters
     initializers
