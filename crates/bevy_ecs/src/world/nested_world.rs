@@ -16,6 +16,9 @@ use crate::{
 /// ```
 /// #[derive(Resource, NestedWorld)]
 /// pub struct GameWorld (World);
+/// 
+/// fn read_game_time(transforms: Inside<GameWorld, Res<Time>>) { ... }
+/// fn pause_game(time: InsideMut<GameWorld, ResMut<Time<Virtual>>>) { ... }
 /// ```
 ///
 /// # Many worlds
@@ -28,6 +31,9 @@ use crate::{
 /// ```
 /// #[derive(Component, NestedWorld)]
 /// pub struct SimulationWorld (World);
+/// 
+/// fn read_simulation_times(scenes: InsideEach<SimulationWorld, Res<Time>>) { ... }
+/// fn pause_simulations(mut scenes: InsideEachMut<SimulationWorld, ResMut<Time<Virtual>>>) { ... }
 /// ```
 ///
 /// [`Resource`]: crate::resource::Resource
