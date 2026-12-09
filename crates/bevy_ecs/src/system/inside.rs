@@ -241,8 +241,8 @@ where
     nested_world: <ResMut<'static, W> as SystemParam>::State,
 }
 
-// SAFETY: The only `World` access is registered by `Res<W>::init_access`, and the nested world is
-// only reached through `&R`, so every nested world access is covered by that read access.
+// SAFETY: The only `World` access is registered by `ResMut<W>::init_access`, and the nested world is
+// only reached through `&mut W`, so every nested world access is covered by that write access.
 unsafe impl<W, P> SystemParam for InsideMut<'_, '_, W, P>
 where
     W: Resource + NestedWorld,
@@ -259,7 +259,7 @@ where
         InsideMutState {
             state,
             apply_deferred: false,
-            nested_world: Res::<W>::init_state(world),
+            nested_world: ResMut::<W>::init_state(world),
         }
     }
 
@@ -269,7 +269,7 @@ where
         system_access: &mut SystemAccess,
         world: &mut World,
     ) {
-        Res::<W>::init_access(&state.nested_world, system_meta, system_access, world);
+        ResMut::<W>::init_access(&state.nested_world, system_meta, system_access, world);
 
         // assume deferred mutations if the system state is unknown
         if state
@@ -510,8 +510,7 @@ fn initialize_states<W: NestedWorld + Resource>(
 mod tests {
     use super::*;
     use crate::{
-        schedule::Schedule,
-        system::{IntoSystem, Local, RunSystemError, RunSystemOnce, System},
+        schedule::{IntoScheduleConfigs, Schedule}, system::{Commands, IntoSystem, Local, RunSystemError, RunSystemOnce, ScheduleSystem, System},
     };
     use alloc::string::ToString;
 
@@ -530,6 +529,9 @@ mod tests {
     #[derive(Resource)]
     struct ResA;
 
+    #[derive(Resource)]
+    struct ResB(usize);
+
     #[derive(Resource, Default)]
     struct InitializationCount(usize);
 
@@ -540,6 +542,15 @@ mod tests {
             world.resource_mut::<InitializationCount>().0 += 1;
             Counter
         }
+    }
+
+    fn run_system<Marker, S: IntoScheduleConfigs<ScheduleSystem, Marker>>(
+        world: &mut World,
+        system: S,
+    ) {
+        let mut schedule = Schedule::default();
+        schedule.add_systems(system);
+        schedule.run(world);
     }
 
     fn initialization_count(world: &World) -> usize {
@@ -560,10 +571,7 @@ mod tests {
         nested_world.insert_resource(ResA);
         world.insert_resource(TestWorld(nested_world));
 
-        let mut schedule = Schedule::default();
-        schedule.add_systems(sys);
-
-        schedule.run(&mut world);
+        run_system(&mut world, sys);
     }
 
     #[test]
@@ -679,8 +687,87 @@ mod tests {
 
         let mut world = World::new();
 
+        run_system(&mut world, sys);
+    }
+
+    #[test]
+    fn mutable_nested_world() {
+        fn sys(mut res: InsideMut<TestWorld, ResMut<ResB>>) {
+            res.0 += 1;
+        }
+
+        let mut world = World::new();
+
+        let mut nested_world = World::new();
+        nested_world.insert_resource(ResB(0));
+        world.insert_resource(TestWorld(nested_world));
+
+        run_system(&mut world, sys);
+
+        assert_eq!(world.resource::<TestWorld>().0.resource::<ResB>().0, 1);
+    }
+
+    #[test]
+    fn mutable_reinserted_world_keeps_state() {
+        fn sys(_: InsideMut<TestWorld, Local<Counter>>) {}
+
+        let mut world = World::new();
+
         let mut schedule = Schedule::default();
         schedule.add_systems(sys);
+
+        let mut nested_world = World::new();
+        nested_world.init_resource::<InitializationCount>();
+        world.insert_resource(TestWorld(nested_world));
+
         schedule.run(&mut world);
+        assert_eq!(initialization_count(&world), 1);
+
+        let nested_world = world.remove_resource::<TestWorld>().unwrap();
+        world.insert_resource(nested_world);
+
+        schedule.run(&mut world);
+        assert_eq!(initialization_count(&world), 1);
+    }
+
+    #[test]
+    fn deferred_mutations_applied_before_dependents() {
+        fn sys_a(mut commands: InsideMut<TestWorld, Commands>) {
+            commands.insert_resource(ResA);
+        }
+        fn sys_b(_: Inside<TestWorld, Res<ResA>>) {}
+
+        let mut world = World::new();
+        world.insert_resource(TestWorld(World::new()));
+
+        run_system(&mut world, (sys_a, sys_b).chain());
+    }
+
+    #[test]
+    #[should_panic = "was removed or replaced before the deferred mutations"]
+    fn removed_world_with_deferred_mutations_errors() {
+        fn sys(mut commands: InsideMut<TestWorld, Commands>) {
+            commands.insert_resource(ResA);
+        }
+
+        let mut world = World::new();
+        world.insert_resource(TestWorld(World::new()));
+
+        let mut system = IntoSystem::into_system(sys);
+        system.initialize(&mut world);
+        system.run_without_applying_deferred((), &mut world).unwrap();
+
+        world.remove_resource::<TestWorld>();
+        system.apply_deferred(&mut world);
+    }
+
+    #[test]
+    #[should_panic = "error[B0002]"]
+    fn mutable_conflicts_with_shared_access() {
+        fn sys(_: InsideMut<TestWorld, Res<ResA>>, _: Res<TestWorld>) {}
+
+        let mut world = World::new();
+
+        run_system(&mut world, sys);
     }
 }
