@@ -33,7 +33,7 @@ use crate::{
 ///
 /// Use [`Option<Inside<W, P>>`] instead if the world might not always exist
 /// and you want to handle that case yourself.
-/// 
+///
 /// Deferred mutations queued by `P`, such as [`Commands`](crate::system::Commands), are not applied.
 /// Use [`InsideMut`] to apply them to the nested world.
 ///
@@ -510,7 +510,10 @@ fn initialize_states<W: NestedWorld + Resource>(
 mod tests {
     use super::*;
     use crate::{
-        schedule::{IntoScheduleConfigs, Schedule}, system::{Commands, IntoSystem, Local, RunSystemError, RunSystemOnce, ScheduleSystem, System},
+        schedule::{IntoScheduleConfigs, Schedule},
+        system::{
+            Commands, IntoSystem, Local, RunSystemError, RunSystemOnce, ScheduleSystem, System,
+        },
     };
     use alloc::string::ToString;
 
@@ -755,7 +758,9 @@ mod tests {
 
         let mut system = IntoSystem::into_system(sys);
         system.initialize(&mut world);
-        system.run_without_applying_deferred((), &mut world).unwrap();
+        system
+            .run_without_applying_deferred((), &mut world)
+            .unwrap();
 
         world.remove_resource::<TestWorld>();
         system.apply_deferred(&mut world);
