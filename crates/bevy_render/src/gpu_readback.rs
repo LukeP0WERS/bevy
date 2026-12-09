@@ -16,13 +16,7 @@ use bevy_app::{App, First, Plugin};
 use bevy_asset::Handle;
 use bevy_derive::{Deref, DerefMut};
 use bevy_ecs::{
-    bundle::Bundle,
-    change_detection::ResMut,
-    entity::Entity,
-    event::EntityEvent,
-    prelude::{Component, Resource, World},
-    query::With,
-    system::{Commands, Query, Res},
+    bundle::Bundle, change_detection::ResMut, entity::Entity, event::EntityEvent, prelude::{Component, Resource, World}, query::With, system::{Commands, InsideMut, Query, Res}, world::DeferredWorld,
 };
 use bevy_ecs::{schedule::IntoScheduleConfigs, template::FromTemplate};
 use bevy_extract_macros::ExtractComponent;
@@ -273,7 +267,7 @@ struct GpuReadback {
 }
 
 fn sync_readbacks(
-    mut main_world: ResMut<MainWorld>,
+    mut main_world: InsideMut<MainWorld, DeferredWorld>,
     mut buffer_pool: ResMut<GpuReadbackBufferPool>,
     mut readbacks: ResMut<GpuReadbacks>,
     max_unused_frames: Res<GpuReadbackMaxUnusedFrames>,

@@ -13,7 +13,7 @@ use bevy_ecs::{
     query::With,
     resource::Resource,
     schedule::IntoScheduleConfigs,
-    system::{Commands, Query, Res, ResMut},
+    system::{Commands, InsideMut, Query, Res, ResMut},
 };
 use bevy_image::ToExtents;
 use bevy_math::vec2;
@@ -327,11 +327,14 @@ impl Specializer<RenderPipeline> for TaaPipelineSpecializer {
     }
 }
 
-fn extract_taa_settings(mut commands: Commands, mut main_world: ResMut<MainWorld>) {
-    let mut cameras_3d =
-        main_world.query::<(RenderEntity, &Camera, Option<&mut TemporalAntiAliasing>)>();
-
-    for (entity, camera, taa_settings) in cameras_3d.iter_mut(&mut main_world) {
+fn extract_taa_settings(
+    mut commands: Commands,
+    mut cameras_3d: InsideMut<
+        MainWorld,
+        Query<(RenderEntity, &Camera, Option<&mut TemporalAntiAliasing>)>,
+    >,
+) {
+    for (entity, camera, taa_settings) in cameras_3d.iter_mut() {
         let mut entity_commands = commands
             .get_entity(entity)
             .expect("Camera entity wasn't synced.");

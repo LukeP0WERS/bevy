@@ -8,13 +8,13 @@ use bevy_render::{sync_world::RenderEntity, MainWorld};
 
 pub fn extract_dlss<F: DlssFeature>(
     mut commands: Commands,
-    mut main_world: ResMut<MainWorld>,
+    mut cameras_3d: InsideMut<
+        MainWorld,
+        Query<(RenderEntity, &Camera, &Projection, Option<&mut Dlss<F>>), With<Hdr>>,
+    >,
     cleanup_query: Query<Has<Dlss<F>>>,
 ) {
-    let mut cameras_3d = main_world
-        .query_filtered::<(RenderEntity, &Camera, &Projection, Option<&mut Dlss<F>>), With<Hdr>>();
-
-    for (entity, camera, camera_projection, mut dlss) in cameras_3d.iter_mut(&mut main_world) {
+    for (entity, camera, camera_projection, mut dlss) in cameras_3d.iter_mut() {
         let mut entity_commands = commands
             .get_entity(entity)
             .expect("Camera entity wasn't synced.");

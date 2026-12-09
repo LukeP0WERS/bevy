@@ -195,37 +195,25 @@ impl InstanceManager {
 pub fn extract_meshlet_mesh_entities(
     mut meshlet_mesh_manager: ResMut<MeshletMeshManager>,
     mut instance_manager: ResMut<InstanceManager>,
-    // TODO: Replace main_world and system_state when Extract<ResMut<Assets<MeshletMesh>>> is possible
-    mut main_world: ResMut<MainWorld>,
+    mut main_world: InsideMut<MainWorld, (
+        Query<(
+            Entity,
+            &MeshletMesh3d,
+            &GlobalTransform,
+            Option<&PreviousGlobalTransform>,
+            Option<&RenderLayers>,
+            Has<NotShadowReceiver>,
+            Has<NotShadowCaster>,
+        )>,
+        Res<AssetServer>,
+        ResMut<Assets<MeshletMesh>>,
+        MessageReader<AssetEvent<MeshletMesh>>,
+    )>,
     mesh_material_ids: Res<RenderMaterialInstances>,
     render_material_bindings: Res<RenderMaterialBindings>,
-    mut system_state: Local<
-        Option<
-            SystemState<(
-                Query<(
-                    Entity,
-                    &MeshletMesh3d,
-                    &GlobalTransform,
-                    Option<&PreviousGlobalTransform>,
-                    Option<&RenderLayers>,
-                    Has<NotShadowReceiver>,
-                    Has<NotShadowCaster>,
-                )>,
-                Res<AssetServer>,
-                ResMut<Assets<MeshletMesh>>,
-                MessageReader<AssetEvent<MeshletMesh>>,
-            )>,
-        >,
-    >,
     render_entities: &Entities,
 ) {
-    // Get instances query
-    if system_state.is_none() {
-        *system_state = Some(SystemState::new(&mut main_world));
-    }
-    let system_state = system_state.as_mut().unwrap();
-    let (instances_query, asset_server, mut assets, mut asset_events) =
-        system_state.get_mut(&mut main_world).unwrap();
+    let (instances_query, asset_server, mut assets, mut asset_events) = main_world.into_inner();
 
     // Reset per-frame data
     instance_manager.reset(render_entities);

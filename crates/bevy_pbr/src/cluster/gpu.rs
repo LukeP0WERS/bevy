@@ -62,7 +62,7 @@ use bevy_ecs::{
     query::With,
     resource::Resource,
     schedule::IntoScheduleConfigs as _,
-    system::{Commands, Query, Res, ResMut},
+    system::{Commands, InsideMut, Query, Res, ResMut},
     world::{FromWorld, World},
 };
 use bevy_light::{
@@ -1558,14 +1558,15 @@ fn upload_view_gpu_clustering_buffers(
 /// world if needed.
 pub fn extract_clusters_for_gpu_clustering(
     mut commands: Commands,
-    mut main_world: ResMut<MainWorld>,
+    main_world: InsideMut<MainWorld, (
+        Query<(Entity, RenderEntity, &mut Clusters, &Camera)>,
+        Res<GlobalClusterSettings>,
+    )>,
     render_view_clustering_index_list_sizes: Res<RenderViewClusteringReadbackData>,
 ) {
-    let mut views = main_world.query::<(Entity, RenderEntity, &mut Clusters, &Camera)>();
+    let (mut views, global_cluster_settings) = main_world.into_inner();
 
-    for (main_view_entity, render_view_entity, mut clusters, camera) in
-        views.iter_mut(&mut main_world)
-    {
+    for (main_view_entity, render_view_entity, mut clusters, camera) in views.iter_mut() {
         let mut entity_commands = commands
             .get_entity(render_view_entity)
             .expect("Clusters entity wasn't synced.");
@@ -1595,7 +1596,6 @@ pub fn extract_clusters_for_gpu_clustering(
         }
     }
 
-    let global_cluster_settings = main_world.resource::<GlobalClusterSettings>();
     commands.insert_resource(global_cluster_settings.clone());
 }
 

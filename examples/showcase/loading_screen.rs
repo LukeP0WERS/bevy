@@ -278,6 +278,7 @@ mod pipelines_ready {
         prelude::*,
         render::{render_resource::*, *},
     };
+use bevy_ecs::system::InsideMut;
 
     pub struct PipelinesReadyPlugin;
     impl Plugin for PipelinesReadyPlugin {
@@ -297,9 +298,10 @@ mod pipelines_ready {
     #[derive(Resource, Debug, Default)]
     pub struct PipelinesReady(pub bool);
 
-    fn update_pipelines_ready(mut main_world: ResMut<MainWorld>, pipelines: Res<PipelineCache>) {
-        if let Some(mut pipelines_ready) = main_world.get_resource_mut::<PipelinesReady>() {
-            pipelines_ready.0 = pipelines.waiting_pipelines().count() == 0;
-        }
+    fn update_pipelines_ready(
+        mut pipelines_ready: InsideMut<MainWorld, ResMut<PipelinesReady>>,
+        pipelines: Res<PipelineCache>,
+    ) {
+        pipelines_ready.0 = pipelines.waiting_pipelines().count() == 0;
     }
 }
