@@ -18,6 +18,7 @@ mod event;
 mod from_world;
 mod map_entities;
 mod message;
+mod nested_world;
 mod resource;
 
 use bevy_utils::prelude::DebugName;
@@ -28,6 +29,7 @@ pub use event::{ReflectEvent, ReflectEventFns};
 pub use from_world::{ReflectFromWorld, ReflectFromWorldFns};
 pub use map_entities::ReflectMapEntities;
 pub use message::{ReflectMessage, ReflectMessageFns};
+pub use nested_world::ReflectNestedWorld;
 pub use resource::ReflectResource;
 
 /// A [`Resource`] storing [`TypeRegistry`] for
