@@ -294,6 +294,15 @@ impl App {
         }
         self.main_mut().plugins_state = PluginsState::Cleaned;
         self.sub_apps.iter_mut().skip(1).for_each(SubApp::cleanup);
+
+        // convert sub apps into nested worlds
+        let conversions: Vec<_> = self.sub_apps.sub_apps.iter_mut()
+            .filter_map(|(label, sub_app)| Some((*label, sub_app.take_nested_world()?)))
+            .collect();
+        for (label, create) in conversions {
+            let mut sub_app = self.sub_apps.sub_apps.remove(&label).unwrap();
+            create(core::mem::take(sub_app.world_mut()), self.world_mut());
+        }
     }
 
     /// Returns `true` if any of the sub-apps are building plugins.

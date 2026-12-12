@@ -1,14 +1,10 @@
 use crate::{App, AppLabel, First, InternedAppLabel, Plugin, Plugins, PluginsState};
 use alloc::{boxed::Box, string::String, vec::Vec};
 use bevy_ecs::{
-    message::{message_update_system, MessageRegistry},
-    observer::IntoObserver,
-    prelude::*,
-    schedule::{
+    message::{MessageRegistry, message_update_system}, observer::IntoObserver, prelude::*, schedule::{
         InternedScheduleLabel, InternedSystemSet, ScheduleBuildSettings, ScheduleCleanupPolicy,
         ScheduleError, ScheduleLabel,
-    },
-    system::{ScheduleSystem, SystemId, SystemInput},
+    }, system::{ScheduleSystem, SystemId, SystemInput}, world::NestedWorld,
 };
 use bevy_platform::collections::{HashMap, HashSet};
 use core::fmt::Debug;
@@ -17,6 +13,8 @@ use core::fmt::Debug;
 use tracing::{info_span, warn};
 
 type ExtractFn = Box<dyn FnMut(&mut World, &mut World) + Send>;
+
+type NestedWorldFn = Box<dyn FnOnce(World, &mut World) + Send>;
 
 /// A secondary application with its own [`World`]. These can run independently of each other.
 ///
@@ -79,6 +77,8 @@ pub struct SubApp {
     /// A function that gives mutable access to two app worlds. This is primarily
     /// intended for copying data from the main world to secondary worlds.
     extract: Option<ExtractFn>,
+    /// A function that converts this app into a nested world on the main app.
+    nested_world: Option<NestedWorldFn>,
 }
 
 impl Debug for SubApp {
@@ -107,6 +107,7 @@ impl Default for SubApp {
             plugins_state: PluginsState::Adding,
             update_schedule: None,
             extract: None,
+            nested_world: None,
         }
     }
 }
@@ -206,6 +207,25 @@ impl SubApp {
     /// ```
     pub fn take_extract(&mut self) -> Option<ExtractFn> {
         self.extract.take()
+    }
+
+    /// Sets the method that converts this app to a nested world during [`App::cleanup`].
+    ///
+    /// The only argument is the `World` to store inside the nested world resource `R`.
+    pub fn set_nested_world<R: Resource + NestedWorld>(
+        &mut self,
+        create: impl FnOnce(World) -> R + Send + 'static, 
+    ) -> &mut Self {
+        self.nested_world = Some(Box::new(move |world, main| {
+            main.insert_resource(create(world));
+        }));
+        self
+    }
+    
+    /// Take the function that will be called by [`nested_world`](Self::nested_world) out of the app, if any was set,
+    /// and replace it with `None`.
+    pub fn take_nested_world(&mut self) -> Option<NestedWorldFn> {
+        self.nested_world.take()
     }
 
     /// See [`App::insert_resource`].
