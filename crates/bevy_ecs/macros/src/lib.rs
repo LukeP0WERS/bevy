@@ -6,6 +6,7 @@ extern crate proc_macro;
 
 mod event;
 mod message;
+mod nested_world;
 mod query_data;
 mod query_filter;
 mod resource;
@@ -947,6 +948,14 @@ pub fn derive_from_world(input: TokenStream) -> TokenStream {
                 }
             }
     })
+}
+
+/// Implement the [`NestedWorld`] trait.
+///
+/// [`NestedWorld`]: ../world/trait.NestedWorld.html
+#[proc_macro_derive(NestedWorld, attributes(world))]
+pub fn derive_nested_world(input: TokenStream) -> TokenStream {
+    nested_world::derive_nested_world(input)
 }
 
 /// Derives [`FromTemplate`].

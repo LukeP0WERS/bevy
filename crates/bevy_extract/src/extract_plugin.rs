@@ -123,17 +123,8 @@ fn apply_extract_commands(sub_world: &mut World) {
 /// This resource is only available during [`ExtractSchedule`] and not
 /// during command application of that schedule.
 /// See [`Extract`](crate::Extract) for more details.
-#[derive(Resource, Default, Deref, DerefMut)]
+#[derive(Resource, NestedWorld, Default, Deref, DerefMut)]
 pub struct MainWorld(World);
-
-impl NestedWorld for MainWorld {
-    fn world(&self) -> &World {
-        &self.0
-    }
-    fn world_mut(&mut self) -> &mut World {
-        &mut self.0
-    }
-}
 
 /// A "scratch" world used to avoid allocating new worlds every frame when
 /// swapping out the [`MainWorld`] for [`ExtractSchedule`].

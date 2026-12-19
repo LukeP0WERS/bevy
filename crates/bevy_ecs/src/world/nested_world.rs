@@ -17,18 +17,8 @@ use crate::{
 /// # use bevy_ecs::prelude::*;
 /// use bevy_ecs::{system::{Inside, InsideMut}, world::NestedWorld};
 ///
-/// #[derive(Resource)]
+/// #[derive(Resource, NestedWorld)]
 /// pub struct GameWorld(World);
-///
-/// impl NestedWorld for GameWorld {
-///     fn world(&self) -> &World {
-///         &self.0
-///     }
-///
-///     fn world_mut(&mut self) -> &mut World {
-///         &mut self.0
-///     }
-/// }
 ///
 /// #[derive(Resource)]
 /// struct Score(u32);
@@ -62,6 +52,24 @@ use crate::{
 ///
 /// fn read_simulation_times(scenes: InsideEach<SimulationWorld, Res<Time>>) { ... }
 /// fn pause_simulations(mut scenes: InsideEachMut<SimulationWorld, ResMut<Time<Virtual>>>) { ... }
+/// ```
+///
+/// # Derive
+///
+/// This trait can be derived with the [`NestedWorld`](derive@crate::world::NestedWorld) macro.
+/// For single-field structs, the implementation automatically uses that field.
+/// For multi-field structs, you must specify which field to use with the `#[world]` attribute.
+///
+/// ```
+/// # use bevy_ecs::prelude::*;
+/// use bevy_ecs::world::NestedWorld;
+///
+/// #[derive(Resource, NestedWorld)]
+/// pub struct GameWorld {
+///     #[world]
+///     world: World,
+///     name: String,
+/// }
 /// ```
 ///
 /// [`Resource`]: crate::resource::Resource

@@ -517,17 +517,8 @@ mod tests {
     };
     use alloc::string::ToString;
 
-    #[derive(Resource)]
+    #[derive(Resource, NestedWorld)]
     struct TestWorld(World);
-
-    impl NestedWorld for TestWorld {
-        fn world(&self) -> &World {
-            &self.0
-        }
-        fn world_mut(&mut self) -> &mut World {
-            &mut self.0
-        }
-    }
 
     #[derive(Resource)]
     struct ResA;
