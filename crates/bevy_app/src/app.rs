@@ -278,6 +278,9 @@ impl App {
 
     /// Runs [`Plugin::cleanup`] for each plugin. This is usually called by the event loop after
     /// [`App::finish`], but can be useful for situations where you want to use [`App::update`].
+    /// 
+    /// This will convert all [`SubApp`]s with a function set by
+    /// [`set_nested_world`](bevy_app::SubApp::set_nested_world) into nested worlds.
     pub fn cleanup(&mut self) {
         #[cfg(feature = "trace")]
         let _cleanup_span = info_span!("plugin cleanup").entered();
@@ -303,6 +306,28 @@ impl App {
             let mut sub_app = self.sub_apps.sub_apps.remove(&label).unwrap();
             create(core::mem::take(sub_app.world_mut()), self.world_mut());
         }
+    }
+
+    /// Finishes building the [`App`], then returns the main [`SubApp`]'s [`World`].
+    ///
+    /// Waits until every plugin is ready, then runs [`App::finish`] and [`App::cleanup`].
+    /// This is useful for building a [`World`] that is updated by something other than a runner,
+    /// such as a [`NestedWorld`].
+    ///
+    /// Every [`SubApp`] that hasn't been converted to a nested world after [`App::cleanup`] is dropped.
+    ///
+    /// [`NestedWorld`]: bevy_ecs::world::NestedWorld
+    pub fn into_world(mut self) -> World {
+        if self.plugins_state() != PluginsState::Cleaned {
+            while self.plugins_state() == PluginsState::Adding {
+                #[cfg(not(all(target_arch = "wasm32", feature = "web")))]
+                bevy_tasks::tick_global_task_pools_on_main_thread();
+            }
+            self.finish();
+            self.cleanup();
+        }
+
+        core::mem::take(self.world_mut())
     }
 
     /// Returns `true` if any of the sub-apps are building plugins.
