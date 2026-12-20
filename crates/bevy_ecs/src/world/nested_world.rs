@@ -23,19 +23,21 @@ use crate::{
 /// #[derive(Resource)]
 /// struct Score(u32);
 ///
-/// fn print_score(score: Inside<GameWorld, Res<Score>>) {
-///     println!("score: {}", score.0);
+/// fn read_score(score: Inside<GameWorld, Res<Score>>) {
+///     assert_eq!(score.0, 10);
 /// }
 ///
 /// fn reset_score(mut score: InsideMut<GameWorld, ResMut<Score>>) {
+///     assert_eq!(score.0, 10);
 ///     score.0 = 0;
+///     assert_eq!(score.0, 0);
 /// }
 /// # let mut game_world = World::new();
 /// # game_world.insert_resource(Score(10));
 /// # let mut world = World::new();
 /// # world.insert_resource(GameWorld(game_world));
 /// # let mut schedule = Schedule::default();
-/// # schedule.add_systems((reset_score, print_score).chain());
+/// # schedule.add_systems((read_score, reset_score).chain());
 /// # schedule.run(&mut world);
 /// ```
 ///
@@ -46,12 +48,38 @@ use crate::{
 /// When multiple worlds of a single type need to be accessed in a system, you can use the
 /// [`InsideEach`] and [`InsideEachMut`] system parameters to iterate over each world.
 ///
-/// ```ignore
-/// #[derive(Component, NestedWorld)]
-/// pub struct SimulationWorld (World);
+/// ```
+/// # use bevy_ecs::prelude::*;
+/// use bevy_ecs::{system::{InsideEach, InsideEachMut}, world::NestedWorld};
 ///
-/// fn read_simulation_times(scenes: InsideEach<SimulationWorld, Res<Time>>) { ... }
-/// fn pause_simulations(mut scenes: InsideEachMut<SimulationWorld, ResMut<Time<Virtual>>>) { ... }
+/// #[derive(Component, NestedWorld)]
+/// pub struct SimulationWorld(World);
+///
+/// #[derive(Resource)]
+/// struct Counter(u32);
+///
+/// fn read_counters(simulations: InsideEach<SimulationWorld, Res<Counter>>) {
+///     for counter in simulations.iter() {
+///         assert_eq!(counter.0, 0);
+///     }
+/// }
+///
+/// fn increment_counters(mut simulations: InsideEachMut<SimulationWorld, ResMut<Counter>>) {
+///     for mut counter in simulations.iter_mut() {
+///         assert_eq!(counter.0, 0);
+///         counter.0 += 1;
+///         assert_eq!(counter.0, 1);
+///     }
+/// }
+/// # let mut world = World::new();
+/// # for _ in 0..2 {
+/// #     let mut simulation_world = World::new();
+/// #     simulation_world.insert_resource(Counter(0));
+/// #     world.spawn(SimulationWorld(simulation_world));
+/// # }
+/// # let mut schedule = Schedule::default();
+/// # schedule.add_systems((read_counters, increment_counters).chain());
+/// # schedule.run(&mut world);
 /// ```
 ///
 /// # Derive
